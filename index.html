@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Weather App Pro</title>
+<style>
+  :root{
+    --glass-bg: rgba(255,255,255,0.14);
+    --glass-border: rgba(255,255,255,0.25);
+    --shadow: 0 10px 30px rgba(0,0,0,0.35);
+    --txt: #ffffff;
+    --accent: #ffd166;
+  }
+
+  *{box-sizing:border-box;margin:0;padding:0;font-family:"Poppins",system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+
+  body{
+    min-height:100vh;
+    display:flex;align-items:center;justify-content:center;
+    color:var(--txt);
+    background: linear-gradient(135deg,#43cea2,#185a9d);
+    transition: background 800ms ease;
+    overflow-x:hidden;
+  }
+
+  /* Background animated layers */
+  .bg-overlay{
+    position:fixed;inset:0;pointer-events:none;z-index:-1;
+  }
+  /* Rain */
+  .rain{
+    background-image: linear-gradient(to bottom, rgba(255,255,255,0.22) 0.5px, transparent 1px);
+    background-size: 2px 18px;
+    animation: rainFall 650ms linear infinite;
+    opacity:.25;
+    filter: blur(.3px);
+  }
+  @keyframes rainFall { from{background-position-y:0} to{background-position-y:18px} }
+  /* Snow */
+  .snow:before, .snow:after{
+    content:"";
+    position:absolute;inset:0;
+    background-image:
+      radial-gradient(2px 2px at 20px 30px, #fff8, transparent 40%),
+      radial-gradient(2px 2px at 80px 120px, #fff8, transparent 40%),
+      radial-gradient(2px 2px at 200px 80px, #fff8, transparent 40%),
+      radial-gradient(2px 2px at 320px 40px, #fff8, transparent 40%),
+      radial-gradient(2px 2px at 440px 140px, #fff8, transparent 40%);
+    background-size: 500px 200px;
+    animation: snowDrift 8s linear infinite;
+    opacity:.35;
+  }
+  .snow:after{
+    animation-delay:-4s;
+    transform:scale(1.2);
+    opacity:.25;
+  }
+  @keyframes snowDrift { from{background-position-y:0} to{background-position-y:200px} }
+
+  /* App card */
+  .app{
+    width:min(920px,96vw);
+    margin:28px;
+    background:var(--glass-bg);
+    border:1px solid var(--glass-border);
+    backdrop-filter: blur(14px);
+    border-radius:22px;
+    box-shadow: var(--shadow);
+    padding:24px;
+  }
+
+  header{
+    display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  }
+
+  .title{
+    display:flex;align-items:center;gap:12px;
+  }
+  .title h1{font-size:24px;letter-spacing:.5px}
+  .date-line{color:#ffe082;font-size:14px}
+
+  .search{
+    display:flex;gap:10px;align-items:center;flex-wrap:wrap
+  }
+  .search input{
+    flex:1 1 240px;min-width:230px;
+    padding:12px 14px;border-radius:12px;border:1px solid #ffffff3b;outline:none;
+    background:rgba(255,255,255,0.18);color:#fff;
+  }
+  .btn{
+    padding:12px 16px;border:none;border-radius:12px;
+    background:#ff758c;color:white;font-weight:700;cursor:pointer;
+    transition:.25s transform,.25s background;
+  }
+  .btn:hover{background:#ff416c;transform:translateY(-1px)}
+  .btn.secondary{background:#2ec4b6}
+  .btn.secondary:hover{background:#219c92}
+
+  /* Current weather section */
+  .current{
+    display:grid;grid-template-columns: 1.3fr .7fr;gap:18px;margin-top:22px;
+  }
+  .panel{
+    background:rgba(255,255,255,0.12);
+    border:1px solid var(--glass-border);
+    border-radius:16px;padding:18px;
+  }
+  .now{
+    display:grid;grid-template-columns: 110px 1fr;gap:16px;align-items:center;
+  }
+  .now .icon img{width:100px;height:100px}
+  .now .temp{font-size:52px;font-weight:800;line-height:1}
+  .now .cond{font-size:18px;margin-top:6px;text-transform:capitalize}
+  .place{font-size:16px;margin-top:6px;opacity:.95}
+
+  .stats{
+    display:grid;grid-template-columns: repeat(4,1fr);gap:12px;margin-top:14px;
+  }
+  .card{
+    background:rgba(255,255,255,0.12);border:1px solid var(--glass-border);
+    border-radius:14px;padding:12px;text-align:center
+  }
+  .label{font-size:12px;opacity:.9}
+  .value{font-size:18px;font-weight:700;margin-top:4px}
+
+  /* Astro */
+  .astro{
+    display:grid;grid-template-columns: 1fr 1fr;gap:12px;
+  }
+
+  /* Forecast */
+  .forecast{
+    display:grid;grid-template-columns: repeat(3,1fr);gap:14px;margin-top:18px;
+  }
+  .day{
+    display:grid;grid-template-columns: auto 1fr;gap:10px;align-items:center
+  }
+  .day img{width:56px;height:56px}
+  .mini{font-size:12px;opacity:.9}
+  .maxmin{font-weight:700;margin-top:4px}
+
+  /* Responsive */
+  @media (max-width:900px){
+    .current{grid-template-columns:1fr}
+    .stats{grid-template-columns: repeat(2,1fr)}
+    .astro{grid-template-columns:1fr}
+  }
+  @media (max-width:520px){
+    .now .temp{font-size:44px}
+    .forecast{grid-template-columns:1fr}
+  }
+
+  /* Subtle glow by time of day */
+  .glow{
+    position:fixed;inset:-20% -20% auto auto;width:60vmax;height:60vmax;
+    border-radius:50%;
+    background: radial-gradient(closest-side, rgba(255,209,102,.25), transparent 60%);
+    filter: blur(40px);
+    pointer-events:none;z-index:-1;
+    transition: opacity 600ms ease, transform 600ms ease;
+  }
+  /* Base AI advice box */
+.ai-advice {
+  margin-top: 20px;
+  padding: 15px;
+  border-radius: 15px;
+  font-size: 1.2em;
+  font-weight: 500;
+  text-align: center;
+  transition: all 0.5s ease-in-out;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+}
+
+/* Backgrounds for different moods */
+.good {
+  background: linear-gradient(135deg, #56ab2f, #a8e063); /* green */
+  color: white;
+}
+.moderate {
+  background: linear-gradient(135deg, #f7971e, #ffd200); /* orange-yellow */
+  color: black;
+}
+.bad {
+  background: linear-gradient(135deg, #e52d27, #b31217); /* red */
+  color: white;
+}
+.rainy {
+  background: linear-gradient(135deg, #00c6ff, #0072ff); /* blue */
+  color: white;
+}
+.cold {
+  background: linear-gradient(135deg, #83a4d4, #b6fbff); /* icy blue */
+  color: black;
+}
+.hot {
+  background: linear-gradient(135deg, #ff512f, #dd2476); /* hot pink-red */
+  color: white;
+}
+
+</style>
+</head>
+<body>
+  <div id="anim-layer" class="bg-overlay"></div>
+  <div id="glow" class="glow"></div>
+
+  <main class="app">
+    <header>
+      <div class="title">
+        <span style="font-size:26px">🌤️</span>
+        <div>
+          <h1>Weather App Pro</h1>
+          <div id="dateLine" class="date-line">—</div>
+        </div>
+      </div>
+
+      <div class="search">
+        <input id="cityInput" type="text" placeholder="Enter city (e.g., Mumbai, London)"/>
+        <button class="btn" id="btnSearch">Search</button>
+        <button class="btn secondary" id="btnLocate" title="Use my location">Use my location</button>
+      </div>
+    </header>
+
+    <section class="current">
+      <div class="panel">
+        <div class="now">
+          <div class="icon"><img id="iconNow" alt="icon" /></div>
+          <div>
+            <div id="tempNow" class="temp">—</div>
+            <div id="condNow" class="cond">—</div>
+            <div id="placeNow" class="place">—</div>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="card">
+            <div class="label">Feels like</div>
+            <div id="feels" class="value">—</div>
+          </div>
+          <div class="card">
+            <div class="label">Humidity</div>
+            <div id="humidity" class="value">—</div>
+          </div>
+          <div class="card">
+            <div class="label">Wind</div>
+            <div id="wind" class="value">—</div>
+          </div>
+          <div class="card">
+            <div class="label">AQI (PM2.5)</div>
+            <div id="aqi" class="value">—</div>
+            <div id="aqiNote" class="mini"></div>
+            
+          </div>
+        </div>
+      </div>
+      
+      <div class="panel">
+        <h3 style="margin-bottom:10px">Sunrise & Sunset</h3>
+        <div class="astro">
+          <div class="card">
+            <div class="label">Sunrise</div>
+            <div id="sunrise" class="value">—</div>
+          </div>
+          <div class="card">
+            <div class="label">Sunset</div>
+            <div id="sunset" class="value">—</div>
+          </div>
+        </div>
+        <div id="weatherInfo"></div>
+        
+        <div id="dateInfo"></div>
+
+
+        <h3 style="margin:16px 0 8px">3-Day Forecast</h3>
+        <div id="forecast" class="forecast"></div>
+      </div>
+      <div class="ai-advice" id="aiAdvice">
+  <span id="aiText">AI advice will appear here...</span>
+</div>
+
+    </section>
+  </main>
+
+<script>
+  // ====== CONFIG ======
+  // KEY.
+  const API_KEY = "928249818f0e4208b01125340253108";
+
+  // ====== UTILITIES ======
+  const $ = sel => document.querySelector(sel);
+  function formatLongDate(localtimeStr){
+    const d = new Date(localtimeStr.replace(/-/g,'/')); // Safari-safe
+    return d.toLocaleDateString(undefined,{weekday:'long', year:'numeric', month:'long', day:'numeric'});
+  }
+  function timeOfDay(localtimeStr){
+    const d = new Date(localtimeStr.replace(/-/g,'/'));
+    const h = d.getHours();
+    if (h >= 5 && h < 12) return "morning";
+    if (h >= 12 && h < 17) return "afternoon";
+    if (h >= 17 && h < 20) return "evening";
+    return "night";
+  }
+  function pm25Category(v){
+    if (v == null || isNaN(v)) return ["N/A",""];
+    const x = Number(v);
+    if (x <= 12)   return ["Good","👌"];
+    if (x <= 35.4) return ["Moderate","🙂"];
+    if (x <= 55.4) return ["Unhealthy (SG)","😕"];
+    if (x <= 150.4)return ["Unhealthy","😷"];
+    if (x <= 250.4)return ["Very Unhealthy","☠️"];
+    return ["Hazardous","☠️"];
+  }
+
+  // Animated backgrounds by condition + time
+  function setDynamicBackground(conditionText, localtimeStr){
+    const c = (conditionText || "").toLowerCase();
+    const tod = timeOfDay(localtimeStr);
+    const body = document.body;
+    const glow = $("#glow");
+    const layer = $("#anim-layer");
+    layer.className = "bg-overlay"; // reset overlays
+
+    // Base gradient by condition
+    let grad;
+    if (c.includes("rain") || c.includes("drizzle") || c.includes("thunder")) {
+      grad = "linear-gradient(140deg,#4facfe,#00f2fe)";
+      layer.classList.add("rain");
+    } else if (c.includes("snow") || c.includes("sleet") || c.includes("blizzard")) {
+      grad = "linear-gradient(135deg,#83a4d4,#b6fbff)";
+      layer.classList.add("snow");
+    } else if (c.includes("cloud")) {
+      grad = "linear-gradient(135deg,#757f9a,#d7dde8)";
+    } else if (c.includes("clear") || c.includes("sunny")) {
+      grad = "linear-gradient(135deg,#f7971e,#ffd200)";
+    } else {
+      grad = "linear-gradient(135deg,#43cea2,#185a9d)";
+    }
+
+    // Blend with time of day
+    const night = "linear-gradient(160deg,#0f2027,#203a43 35%,#2c5364)";
+    const evening = "linear-gradient(155deg,#ee7752,#e73c7e 40%,#23a6d5)";
+    const morning = "linear-gradient(140deg,#a8edea,#fed6e3)";
+    const afternoon = grad; // keep weather-based
+
+    let finalBg = grad;
+    if (tod === "night") finalBg = night;
+    else if (tod === "evening") finalBg = evening;
+    else if (tod === "morning") finalBg = morning;
+
+    body.style.background = finalBg;
+
+    // Glow intensity
+    glow.style.opacity = (tod === "night") ? 0.15 : 0.35;
+    glow.style.transform = (tod === "night") ? "translate(-10%, -10%) scale(0.8)" : "translate(0,0) scale(1)";
+  }
+
+  // ====== RENDER ======
+  function renderCurrent(data){
+    const cur = data.current;
+    const loc = data.location;
+    const astro = data.forecast?.forecastday?.[0]?.astro;
+
+    $("#iconNow").src = cur.condition.icon;
+    $("#tempNow").textContent = `${Math.round(cur.temp_c)}°C`;
+    $("#condNow").textContent = cur.condition.text;
+    $("#placeNow").textContent = `📍 ${loc.name}, ${loc.country}`;
+
+    $("#feels").textContent = `${Math.round(cur.feelslike_c)}°C`;
+    $("#humidity").textContent = `${cur.humidity}%`;
+    $("#wind").textContent = `${Math.round(cur.wind_kph)} kph`;
+
+    const pm25 = cur.air_quality?.pm2_5 ?? null;
+    $("#aqi").textContent = (pm25==null? "N/A" : pm25.toFixed(2));
+    const [cat, emoji] = pm25Category(pm25);
+    $("#aqiNote").textContent = pm25==null ? "" : `${emoji} ${cat}`;
+
+    if (astro){
+      $("#sunrise").textContent = astro.sunrise;
+      $("#sunset").textContent  = astro.sunset;
+    } else {
+      $("#sunrise").textContent = "—";
+      $("#sunset").textContent  = "—";
+    }
+
+    $("#dateLine").textContent = formatLongDate(loc.localtime);
+
+    setDynamicBackground(cur.condition.text, loc.localtime);
+  }
+
+  function renderForecast(data){
+    const list = data.forecast?.forecastday || [];
+    const cont = $("#forecast");
+    cont.innerHTML = "";
+    // show next 3 days (including today)
+    list.slice(0,3).forEach(day=>{
+      const d = new Date(day.date.replace(/-/g,'/'));
+      const weekday = d.toLocaleDateString(undefined,{weekday:'short', month:'short', day:'numeric'});
+      const html = `
+        <div class="panel">
+          <div class="day">
+            <img src="${day.day.condition.icon}" alt="">
+            <div>
+              <div class="mini">${weekday}</div>
+              <div class="maxmin">${Math.round(day.day.maxtemp_c)}° / ${Math.round(day.day.mintemp_c)}°</div>
+              <div class="mini" style="text-transform:capitalize">${day.day.condition.text}</div>
+            </div>
+          </div>
+        </div>`;
+      cont.insertAdjacentHTML("beforeend", html);
+    });
+  }
+
+  // ====== API CALLS ======
+  async function fetchWeatherByQuery(q){
+    const url = `https://api.weatherapi.com/v1/forecast.json?key=${API_KEY}&q=${encodeURIComponent(q)}&days=3&aqi=yes&alerts=no`;
+    const res = await fetch(url);
+    if(!res.ok){
+      const t = await res.text();
+      throw new Error(`City not found ❌`);
+    }
+    return res.json();
+  }
+
+  async function fetchWeatherByCoords(lat, lon){
+    const q = `${lat},${lon}`;
+    return fetchWeatherByQuery(q);
+  }
+  // Convert PM2.5 (µg/m³) to a simple 1–5 scale
+  function pm25ToIndex(pm25) {
+   if (pm25 == null || isNaN(pm25)) return 0; // unknown
+   const v = Number(pm25);
+   if (v <= 12) return 1;        // Good
+   if (v <= 35.4) return 2;      // Fair/Moderate
+   if (v <= 55.4) return 3;      // Unhealthy for sensitive groups
+   if (v <= 150.4) return 4;     // Unhealthy
+  return 5;                     // Very unhealthy/Hazardous
+}
+
+  
+  // ====== EVENTS ======
+  async function handleSearch(){
+    const city = $("#cityInput").value.trim();
+    if(!city){ alert("Please enter a city"); return; }
+    try{
+      const data = await fetchWeatherByQuery(city);
+      renderCurrent(data);
+      renderForecast(data);
+    }catch(e){
+      alert(e.message);
+    }
+  }
+
+  async function handleLocate(){
+    if(!navigator.geolocation){
+      alert("Geolocation not supported in this browser.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(async pos=>{
+      try{
+        const data = await fetchWeatherByCoords(pos.coords.latitude, pos.coords.longitude);
+        renderCurrent(data);
+        renderForecast(data);
+        $("#cityInput").value = `${data.location.name}`;
+      }catch(e){
+        alert(e.message);
+      }
+    }, err=>{
+      alert("Location permission denied.");
+    });
+  }
+
+  $("#btnSearch").addEventListener("click", handleSearch);
+  $("#cityInput").addEventListener("keydown", e => { if(e.key==="Enter") handleSearch(); });
+  $("#btnLocate").addEventListener("click", handleLocate);
+
+  // Load a pleasant default (optional)
+  (async function init(){
+    try{
+      const data = await fetchWeatherByQuery("Mumbai");
+      renderCurrent(data);
+      renderForecast(data);
+      $("#cityInput").value = "Mumbai";
+    }catch(_){}
+  })();
+  async function getAIAdvice(weather, aqi) {
+  try {
+    const res = await fetch("http://127.0.0.1:5000/ai-insights", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ weather: weather, aqi: aqi })
+    });
+
+    const data = await res.json();
+    const aiBox = document.getElementById("aiAdvice");
+    const aiText = document.getElementById("aiText");
+
+    aiText.innerText = data.advice;
+
+    // Reset old styles
+    aiBox.className = "ai-advice";
+
+    // Apply styles dynamically
+    if (data.advice.includes("great") || data.advice.includes("sunny") || data.advice.includes("clear")) {
+      aiBox.classList.add("good");
+    }
+    if (data.advice.includes("moderate")) {
+      aiBox.classList.add("moderate");
+    }
+    if (data.advice.includes("Unhealthy") || data.advice.includes("hazardous")) {
+      aiBox.classList.add("bad");
+    }
+    if (data.advice.includes("rain")) {
+      aiBox.classList.add("rainy");
+    }
+    if (data.advice.includes("cold") || data.advice.includes("snow")) {
+      aiBox.classList.add("cold");
+    }
+    if (data.advice.includes("hot") || data.advice.includes("heat")) {
+      aiBox.classList.add("hot");
+    }
+
+  } catch (error) {
+    console.error("AI fetch error:", error);
+    document.getElementById("aiAdvice").innerText = "AI advice not available.";
+  }
+}
+
+
+</script>
+</body>
+</html>
